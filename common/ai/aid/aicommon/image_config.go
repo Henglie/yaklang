@@ -13,6 +13,7 @@ import (
 	"github.com/yaklang/yaklang/common/ai/aid/aimedia"
 	"github.com/yaklang/yaklang/common/ai/aid/aitool"
 	"github.com/yaklang/yaklang/common/consts"
+	"github.com/yaklang/yaklang/common/schema"
 	"github.com/yaklang/yaklang/common/yakgrpc/ypb"
 	"google.golang.org/protobuf/proto"
 )
@@ -256,6 +257,13 @@ func (c *Config) RegisterToolImages(ctx context.Context, task AITask, result *ai
 	if stateful, ok := task.(AIStatefulTask); ok {
 		turn = stateful.GetId()
 	}
+	emitter := c.GetEmitter()
+	if emitter != nil {
+		emitter = emitter.PushEventProcesser(func(event *schema.AiOutputEvent) *schema.AiOutputEvent {
+			event.CallToolID = result.ToolCallID
+			return event
+		})
+	}
 	for i, img := range result.Images {
 		owned := *img
 		owned.Source.TurnID = turn
@@ -264,8 +272,8 @@ func (c *Config) RegisterToolImages(ctx context.Context, task AITask, result *ai
 			return err
 		}
 		result.Images[i] = o.Image
-		if e := c.GetEmitter(); e != nil {
-			_, _ = e.EmitJSON("structured", "image_context", map[string]any{"state": "registered", "observation": o, "scope": c.ImageScope()})
+		if emitter != nil {
+			_, _ = emitter.EmitJSON(schema.EVENT_TYPE_STRUCTURED, "image_context", map[string]any{"state": "registered", "observation": o, "scope": c.ImageScope()})
 		}
 	}
 	return nil
